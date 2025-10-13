@@ -1,0 +1,62 @@
+services:
+  db:
+    image: postgres:13
+    environment:
+      POSTGRES_DB: iris_db
+      POSTGRES_USER: iris
+      POSTGRES_PASSWORD: iris
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: iris
+      RABBITMQ_DEFAULT_PASS: iris
+    restart: unless-stopped
+
+  app:
+    image: ghcr.io/dfir-iris/iriswebapp_app:v2.4.23
+    command: ["gunicorn", "--bind", "0.0.0.0:8000", "iris_web.wsgi"]
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./:/opt/iris-web
+    environment:
+      IRIS_DB_HOST: db
+      IRIS_DB_PORT: "5432"
+      IRIS_DB_NAME: iris_db
+      IRIS_DB_USER: iris
+      IRIS_DB_PASS: iris
+      IRIS_RABBITMQ_HOST: rabbitmq
+      IRIS_RABBITMQ_USER: iris
+      IRIS_RABBITMQ_PASS: iris
+      IRIS_WORKER_PASSWORD: iris
+    depends_on:
+      - db
+      - rabbitmq
+    restart: unless-stopped
+
+  worker:
+    image: ghcr.io/dfir-iris/iriswebapp_app:v2.4.23
+    command: ["celery", "-A", "iris_web.celery_worker.celery", "worker", "--loglevel=info", "--pool=solo"]
+    volumes:
+      - ./:/opt/iris-web
+    environment:
+      IRIS_DB_HOST: db
+      IRIS_DB_PORT: "5432"
+      IRIS_DB_NAME: iris_db
+      IRIS_DB_USER: iris
+      IRIS_DB_PASS: iris
+      IRIS_RABBITMQ_HOST: rabbitmq
+      IRIS_RABBITMQ_USER: iris
+      IRIS_RABBITMQ_PASS: iris
+      IRIS_WORKER_PASSWORD: iris
+    depends_on:
+      - db
+      - rabbitmq
+    restart: unless-stopped
+
+volumes:
+  db_data:
